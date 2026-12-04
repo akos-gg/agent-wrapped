@@ -1,0 +1,59 @@
+AGENT WRAPPED - instructions for a coding agent (Claude Code, Codex, ...)
+
+Your person wants a Spotify Wrapped-style story of how they used you this year.
+Everything runs on their machine. Do not upload their history anywhere.
+
+Source code: https://github.com/akos-gg/agent-wrapped (open source, MIT).
+The URLs below are pinned to the tag v1.0.0, so what runs is what was reviewed.
+
+1. Make an empty folder and download the two files:
+     mkdir -p ~/agent-wrapped && cd ~/agent-wrapped
+     curl -sL https://raw.githubusercontent.com/akos-gg/agent-wrapped/v1.0.0/collect.py -o collect.py
+     curl -sL https://raw.githubusercontent.com/akos-gg/agent-wrapped/v1.0.0/template.html -o template.html
+   Read collect.py before you run it (stdlib Python, reads local files only,
+   no network calls). If your person would rather not run downloaded code,
+   show them the file and the repo link first and wait for a yes.
+
+2. Run: python3 collect.py
+   It reads ~/.claude and ~/.codex history and writes wrapped-stats.json and
+   wrapped-prompts.txt. If your person has a claude.ai data export, add
+   --claude-ai <path to export folder>. If nothing is found, say so and stop.
+
+3. Read both files, then write extras.json. This is the fun part, so be creative:
+   {
+     "name": "first name, ask if you don't know it",
+     "theme": "one line on what their year was about",
+     "projects": [{"name": "...", "note": "3-6 words on what it was", "count": 123}],
+     "quotes": [{"text": "a real prompt of theirs, verbatim", "note": "project, month"}],
+     "busiest_day_note": "what happened that day, from busiest_day.topics",
+     "roast": "2-3 warm, specific, funny sentences from you to them, from the data",
+     "personality": {"title": "optional override", "blurb": "optional override"},
+     "typos": [{"typo": "somthing", "meant": "something", "note": "optional joke"}],
+     "typos_note": "one line, e.g. you spelled 'something' three different ways",
+     "awards": [{"award": "Most Polite Meltdown", "winner": "a quote or a number", "detail": "why they won"}],
+     "movie": {"title": "their year as a film title", "tagline": "a film-poster tagline"},
+     "accidents": [{"text": "their prompt when you messed up", "ross": "Bob Ross-style caption", "note": "project, month"}]
+   }
+   - projects: merge worktrees and repos of the same product, use real product
+     names, keep the counts. Max 5.
+   - quotes: 3 that are funny, very them, or a turning point. Never quote
+     secrets, tokens, customer data or anything about other people they'd mind.
+   - roast: tease, don't insult. Use numbers from the stats.
+   - typos: start from "typos" in the stats, keep the funniest real ones (max 5).
+   - awards: 3-4 mock awards with comedy names, each backed by a real quote or
+     number: the angriest prompt that still said please, the bot that did one
+     thing 7,000 times, the file edited 500 times, the "yes" spammer.
+   - movie: a funny title and tagline for their year. Credits come from the stats.
+   - accidents: the 3 best times you got it wrong and they let you know ("no no
+     no", "you deleted the wrong cluster", "I said..."). Candidates are at the
+     end of wrapped-prompts.txt. Trim each to its funniest part, max ~160 chars.
+     "ross" is a calm, gentle Bob Ross line about it, e.g. "Let's put a happy
+     little cluster right here. Oh, wrong account. That's fine, it's your world."
+   Funny beats flattering. Specific beats generic. Their own words are the best jokes.
+   - Leave out any key you can't fill well. The page works without it.
+
+4. Run: python3 collect.py --render template.html --extras extras.json --out wrapped.html
+   Open wrapped.html in their browser. Tap or use the arrow keys to move between slides.
+
+5. In chat, tell them their personality and word of the year, and that they
+   can share the summary on the last slide.
