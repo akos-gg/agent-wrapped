@@ -11,6 +11,7 @@ Sources it understands:
   Claude Code  ~/.claude/projects/**/*.jsonl and ~/.claude/history.jsonl
   Codex CLI    ~/.codex/sessions/**/*.jsonl
   claude.ai    the conversations.json from Settings > Privacy > Export data (optional)
+  Claude app   a chats.jsonl ledger an agent builds with the app's past-chat tools (--chats, see wrapped.txt)
 """
 import argparse, collections, datetime as dt, difflib, glob, json, os, random, re, statistics, sys
 
@@ -110,7 +111,10 @@ def pretty_tool(n):
         srv = re.sub(r"^claude_ai_", "", parts[1]).replace("_", " ")
         tool = re.sub(rf"^{re.escape(parts[1].split('_')[-1].lower())}[-_]", "", parts[-1].lower()).replace("_", " ").replace("-", " ")
         return f"{srv}: {tool}" if len(parts) > 2 else srv
-    return {"shell": "Shell", "exec_command": "Shell", "local_shell": "Shell", "apply_patch": "Edit"}.get(n, n)
+    return {"shell": "Shell", "exec_command": "Shell", "local_shell": "Shell", "apply_patch": "Edit",
+            "web_search": "Web search", "web_fetch": "Web fetch", "artifacts": "Artifacts", "repl": "Code",
+            "bash_tool": "Code", "create_file": "Files", "str_replace": "Files", "view": "Files",
+            "conversation_search": "Past chats", "recent_chats": "Past chats", "image_search": "Image search"}.get(n, n)
 
 
 class Stats:
@@ -294,8 +298,121 @@ def claude_ai(S, path):
             T = ts_parse(m.get("created_at"))
             txt = m.get("text") or " ".join(c.get("text", "") for c in m.get("content") or [] if isinstance(c, dict))
             if m.get("sender") == "human" and T and txt.strip():
-                S.prompts.append((T, "claude.ai", txt, "claude.ai"))
+                S.prompts.append((T, None, txt, "claude.ai"))
+            elif m.get("sender") == "assistant":
+                claude_ai_tools(S, m)
     S.sources.add("claude.ai")
+
+
+def claude_ai_tools(S, m):
+    """Tool calls inside a claude.ai export message (web search, artifacts, connectors, code)."""
+    for c in m.get("content") or []:
+        if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name"):
+            S.tools[pretty_tool(c["name"])] += 1
+            if c["name"].startswith("mcp__") or c.get("integration_name"):
+                S.apps[c.get("integration_name") or c["name"].split("__")[1].replace("_", " ")] += 1
+
+
+TITLE_STOP = STOP | set("""using vs versus with without setup set best how what why help guide question questions issue
+options option comparison compare between via new about chat request review draft message email reply update untitled""".split())
+
+
+def collect_chats(args):
+    """App-only mode: one line per chat, written by the agent from the Claude app's past-chat tools.
+
+    Line format (unknown fields can be left out):
+      {"id": "...", "updated": "2026-03-04T20:37:34Z", "title": "...", "lang": "en",
+       "project": "Chameleon", "topic": "iot", "tools": ["web search"], "corrected": true,
+       "quote": "a verbatim line they typed, if the agent saw one"}
+    An optional first line {"meta": {"sampled": true, "per_window": 3, "window_days": 7}} says
+    the ledger is a sample, so counts are shown as "at least".
+    """
+    meta, rows, seen = {}, [], set()
+    for e in read_jsonl(args.chats):
+        if "meta" in e:
+            meta = e["meta"]
+            continue
+        T = ts_parse(e.get("updated") or e.get("updated_at"))
+        key = e.get("id") or (e.get("title"), e.get("updated"))
+        if not T or key in seen:
+            continue
+        seen.add(key)
+        if args.since and T.date() < dt.date.fromisoformat(args.since):
+            continue
+        rows.append((T, e))
+    if not rows:
+        sys.exit("No chats in the ledger.")
+    rows.sort(key=lambda r: r[0])
+    hours, dow, days = [0] * 24, [0] * 7, C()
+    for T, _ in rows:
+        hours[T.hour] += 1
+        dow[T.weekday()] += 1
+        days[T.date()] += 1
+    bd, bn = days.most_common(1)[0]
+    nights = [r for r in rows if r[0].hour < 5]
+    latest = max(nights, key=lambda r: (r[0].hour, r[0].minute)) if nights else None
+    projects = C(e["project"] for _, e in rows if e.get("project"))
+    tools = C(t for _, e in rows for t in e.get("tools") or [])
+    langs = C(e["lang"] for _, e in rows if e.get("lang"))
+    words = C(w for _, e in rows for w in re.findall(r"[^\W\d_][\w'-]+", (e.get("title") or "").lower())
+              if w not in TITLE_STOP and len(w) > 2)
+    topics = C(e["topic"] for _, e in rows if e.get("topic"))
+    sig_word, sig_n = (topics or words).most_common(1)[0] if (topics or words) else ("", 0)
+    corrected = [r for r in rows if r[1].get("corrected")]
+    months = collections.OrderedDict()
+    for T, e in rows:
+        m = months.setdefault(T.strftime("%Y-%m"), {"month": T.strftime("%Y-%m"), "prompts": 0, "annoyed": 0, "happy": 0})
+        m["prompts"] += 1
+        m["annoyed"] += bool(e.get("corrected"))
+    d = {
+        "generated": dt.date.today().isoformat(),
+        "unit": "chats",
+        "sampled": bool(meta.get("sampled")),
+        "coverage": meta,
+        "sources": ["Claude app"],
+        "range": {"first": rows[0][0].date().isoformat(), "last": rows[-1][0].date().isoformat()},
+        "prompts": len(rows),
+        "active_days": len(days),
+        "hours": hours, "dow": dow,
+        "busiest_day": {"date": bd.isoformat(), "count": bn,
+                        "topics": [e.get("title", "")[:90] for T, e in rows if T.date() == bd][:12]},
+        "latest_night": {"time": latest[0].strftime("%H:%M"), "date": latest[0].date().isoformat()} if latest else None,
+        "after_midnight": len(nights),
+        "weekend": dow[5] + dow[6],
+        "projects": [{"name": n, "count": c} for n, c in projects.most_common(6)],
+        "projects_all": list(projects),
+        "tools": [{"name": n, "count": c} for n, c in tools.most_common(8)],
+        "tool_calls": sum(tools.values()),
+        "apps": [], "bash": [], "models": [], "tokens": {}, "slash": [], "typos": [], "repeats": [],
+        "commits": 0, "prs": 0, "edits": 0, "top_file": None,
+        "spoken": [{"name": n, "count": c} for n, c in langs.most_common(4)],
+        "sessions": len(rows), "subagents": 0, "workflows": 0,
+        "longest_session_hours": 0, "max_tools_in_session": 0,
+        "signature": {"word": sig_word, "count": sig_n, "kind": "topic"},
+        "cloud": [{"word": w, "count": c} for w, c in (topics or words).most_common(14) if w != sig_word][:11],
+        "word_counts": {}, "please": 0, "thanks": 0, "interrupts": 0,
+        "moods": [m for m in months.values() if m["prompts"] >= 3],
+        "swears": 0, "shouts": 0, "exclaims": 0, "approvals": 0,
+        "mistakes": {"count": len(corrected), "asked_perfect": 0,
+                     "worst_month": C(r[0].strftime("%Y-%m") for r in corrected).most_common(1)[0][0] if corrected else None},
+        "median_words": 0, "longest_words": 0, "total_words": 0, "questions": 0,
+    }
+    weekend = d["weekend"] / len(rows)
+    night = (sum(hours[22:]) + sum(hours[:5])) / len(rows)
+    scores = {"explorer": len(topics or words) / 40, "weekend_warrior": weekend / 0.25, "night_owl": night / 0.18,
+              "early_bird": sum(hours[5:9]) / len(rows) / 0.2, "detective": len(corrected) / len(rows) / 0.12}
+    order = sorted(scores, key=scores.get, reverse=True)
+    d["personality"], d["personality_runner_up"] = order[0], order[1]
+    json.dump(d, open(args.out_stats, "w"), indent=1, default=str)
+    with open(args.out_prompts, "w") as f:
+        f.write("## Chats (date, project, title, quote if any)\n")
+        for T, e in rows:
+            f.write(f"{T:%Y-%m-%d %H:%M} [{e.get('project') or '-'}] {e.get('title', '')}"
+                    f"{'  >> ' + e['quote'] if e.get('quote') else ''}\n")
+        f.write("\n## Chats where they corrected Claude (candidates for happy little accidents)\n")
+        f.writelines(f"{T:%Y-%m-%d} {e.get('title', '')}  >> {e.get('quote') or e.get('correction') or ''}\n" for T, e in corrected)
+    print(f"wrote {args.out_stats} and {args.out_prompts}: {len(rows)} chats{' (sampled)' if d['sampled'] else ''}, "
+          f"{d['range']['first']} to {d['range']['last']}, personality {d['personality']}")
 
 
 def personality(d):
@@ -323,6 +440,8 @@ def personality(d):
 
 
 def collect(args):
+    if args.chats:
+        return collect_chats(args)
     S = Stats()
     claude_code(S)
     codex(S)
@@ -439,6 +558,7 @@ def render(args):
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("--claude-ai", help="path to a claude.ai export folder or its conversations.json")
+    a.add_argument("--chats", help="app-only mode: a chats.jsonl ledger built from the Claude app's past-chat tools")
     a.add_argument("--since", help="only count prompts from this date (YYYY-MM-DD)")
     a.add_argument("--out-stats", default="wrapped-stats.json")
     a.add_argument("--out-prompts", default="wrapped-prompts.txt")
