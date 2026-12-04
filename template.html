@@ -262,7 +262,7 @@ const SC = {v:1, n:String(X.name||"").trim().split(/\s+/)[0].slice(0,20), p:TYPE
   t:((D.tools||[]).find(t => GENERIC_TOOLS.has(String(t.name).toLowerCase()))||{}).name || "",
   ...(U ? {m:(D.mistakes||{}).count||0, l:(D.spoken||[]).slice(0,3).map(l => String(l.name).slice(0,16))}
         : {j:D.swears||0, k:D.commits||0, r:D.prs||0, ty:(D.typos||[]).length})};
-/* cardTitle/cardRows are copied in akos.gg/w (the share page); keep both in step */
+/* cardTitle/cardRows are copied in akos.gg public/card.js (share page and preview image); keep both in step */
 function cardTitle(c){ return `${c.n ? c.n + "'s" : "My"} ${c.u === "c" ? "Claude" : "agent"} wrapped ${c.y}`; }
 function cardRows(c){
   const f = n => Number(n).toLocaleString("en-US"), h12 = h => (h%12||12)+(h<12?" a.m.":" p.m."), DY = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
@@ -275,7 +275,7 @@ function cardRows(c){
 }
 function shareUrl(){
   const b = new TextEncoder().encode(JSON.stringify(SC));
-  return "https://akos.gg/w#" + btoa(String.fromCharCode(...b)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  return "https://akos.gg/w/" + btoa(String.fromCharCode(...b)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 }
 const canShareFiles = !!(navigator.canShare && matchMedia("(pointer:coarse)").matches);
 async function cardPng(){
@@ -573,7 +573,7 @@ S.push(() => ({pal:P.c, ms:0, html:`
     el.querySelector("#replay").onclick = e => { e.stopPropagation(); api.go(0); };
     el.querySelector("#link").onclick = async e => {
       e.stopPropagation();
-      try { await navigator.clipboard.writeText(shareUrl()); say("Link copied. It opens your card on akos.gg; the numbers live in the link itself, nothing is uploaded."); }
+      try { await navigator.clipboard.writeText(shareUrl()); say("Link copied. Paste it on LinkedIn, X or Slack and the card shows up as the preview."); }
       catch { prompt("Copy this link", shareUrl()); }
     };
     el.querySelector("#img").onclick = async e => {

@@ -41,7 +41,7 @@ agent picks quotes from). Delete both when you're done if you like.
 
 Sharing: the last slide copies an image or an akos.gg/w link of a summary card. The card only has generic
 fields (counts, peak time, personality, word of the year, a built-in tool name), never project names, quotes or
-files. The link keeps the numbers in the `#fragment`, which browsers don't send to the server.
+files. The link carries those card numbers (nothing else) so LinkedIn, X and Slack can show the card as its preview image.
 
 Claude Code deletes transcripts after 30 days by default. Set `"cleanupPeriodDays": 3650` in
 `~/.claude/settings.json` to keep a full year for next time.
