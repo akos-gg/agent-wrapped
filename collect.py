@@ -38,7 +38,7 @@ LANG = {".py": "Python", ".ts": "TypeScript", ".tsx": "TypeScript", ".js": "Java
 
 # Harness text that lands in the user turn but was not typed by the person.
 NOT_TYPED = re.compile(r"^(This session is being continued|Context handoff|\[Assistant quote\]|Claude is unauthenticated|"
-                       r"T3 Code stopped watching|Delegated task|Overnight prep|Command id)|<system-reminder>")
+                       r"T3 Code stopped watching|Delegated task|Overnight prep|Command id|Update on pull request|Morning brief triage)|<system-reminder>")
 NOISE = re.compile(r"\[(Attached image|Pasted text|Image)[^\]]*\]|https?://\S+|(~|/)[\w./@-]*/[\w.@-]+|`[^`]*`")
 
 
