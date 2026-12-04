@@ -12,6 +12,15 @@ Tell your agent (Claude Code, Codex, or any agent with a shell):
 Read https://akos.gg/wrapped.txt and make my wrapped
 ```
 
+Only use the Claude app? Paste this into a new chat (code execution on):
+
+```
+Read https://akos.gg/wrapped.txt and make my Claude wrapped. You have my permission to go through my whole chat history for it.
+```
+
+The second sentence matters: without it Claude stops after a few searches of your history. For exact numbers,
+also request your data export (Settings → Privacy → Export data) and attach `conversations.json` when it arrives.
+
 It downloads the two files from a pinned tag of this repo, works out your stats, writes the jokes
 and opens `wrapped.html` in your browser.
 
@@ -25,9 +34,14 @@ network calls and reads:
 | Claude Code | `~/.claude/projects/**/*.jsonl`, `~/.claude/history.jsonl` |
 | Codex CLI | `~/.codex/sessions/**/*.jsonl` |
 | Claude app (claude.ai) | the `conversations.json` from Settings → Privacy → Export data, passed with `--claude-ai` |
+| Claude app, no export | a `chats.jsonl` ledger Claude builds from its past-chat tools, passed with `--chats` (a sample, shown as "at least") |
 
 It writes `wrapped-stats.json` (numbers) and `wrapped-prompts.txt` (a sample of your prompts the
 agent picks quotes from). Delete both when you're done if you like.
+
+Sharing: the last slide copies an image or an akos.gg/w link of a summary card. The card only has generic
+fields (counts, peak time, personality, word of the year, a built-in tool name), never project names, quotes or
+files. The link keeps the numbers in the `#fragment`, which browsers don't send to the server.
 
 Claude Code deletes transcripts after 30 days by default. Set `"cleanupPeriodDays": 3650` in
 `~/.claude/settings.json` to keep a full year for next time.
@@ -50,4 +64,5 @@ python3 collect.py --render template.html --extras extras.json --out wrapped.htm
 
 - The Codex and claude.ai readers follow the documented file formats but have had less real-world testing
   than the Claude Code reader. Issues and PRs welcome.
-- Claude app users still need Python and an agent (or to write `extras.json` themselves).
+- The `--chats` route sees only chats outside Projects, and older chats only as summaries, so quotes need a few
+  targeted chat reads. The export route has none of these limits.
